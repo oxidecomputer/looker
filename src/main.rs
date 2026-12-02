@@ -371,8 +371,8 @@ fn main() -> Result<()> {
     let lookups = &a.free;
 
     let format = match a.opt_str("o").as_deref() {
-        Some("short") | None => Format::Short,
-        Some("long") => Format::Long,
+        Some("short") => Format::Short,
+        Some("long") | None => Format::Long,
         Some("bare") => {
             if lookups.is_empty() {
                 bail!("bare mode requires at least one property to print");
