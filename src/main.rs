@@ -17,6 +17,7 @@ use serde_repr::Deserialize_repr;
 #[derive(Clone, Copy)]
 enum Format {
     Short,
+    Medium,
     Long,
     Bare,
 }
@@ -203,13 +204,21 @@ fn emit_record(
         .collect::<Vec<String>>()
         .join("\n");
 
+    /*
+     * The "Long" and "Medium" formats both include the date in timestamps.
+     */
+    const FULL_DATE: &str = "%Y-%m-%d %H:%M:%S%.3fZ";
     match fmt {
         Format::Short => {
             let d = be.time.format("%H:%M:%S%.3fZ").to_string();
             println!("{:13} {} {}: {}", d, l, n, msg);
         }
+        Format::Medium => {
+            let d = be.time.format(FULL_DATE);
+            println!("{} {} {}: {}", d, l, n, msg);
+        }
         Format::Long => {
-            let d = be.time.format("%Y-%m-%d %H:%M:%S%.3fZ").to_string();
+            let d = be.time.format(FULL_DATE).to_string();
             println!("{} {} {} on {}: {}", d, l, n, be.hostname, msg);
         }
         Format::Bare => unreachable!(),
@@ -317,7 +326,10 @@ fn main() -> Result<()> {
         "o",
         "output",
         "output format:\n\
-        - \"short\" is the default output format\n\
+        - \"short\" prints the timestamp as a time of day, sans date, and \
+          excludes hostnames and PIDs,\n\
+        - \"medium\" is the default format, and includes the date in \
+          timestamps, but excludes hostnames and PIDs,\n\
         - \"long\" prints all fields and long timestamps\n",
         "FORMAT",
     );
@@ -372,7 +384,8 @@ fn main() -> Result<()> {
 
     let format = match a.opt_str("o").as_deref() {
         Some("short") => Format::Short,
-        Some("long") | None => Format::Long,
+        Some("medium") | None => Format::Medium,
+        Some("long") => Format::Long,
         Some("bare") => {
             if lookups.is_empty() {
                 bail!("bare mode requires at least one property to print");
