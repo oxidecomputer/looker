@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Oxide Computer Company
+ * Copyright 2026 Oxide Computer Company
  */
 
 use std::{
@@ -13,6 +13,12 @@ use chrono::prelude::*;
 use rhai::{Dynamic, Engine, Scope, AST};
 use serde::Deserialize;
 use serde_repr::Deserialize_repr;
+
+#[derive(Clone, Copy)]
+enum DateType {
+    HoursOnly,
+    Full,
+}
 
 #[derive(Clone, Copy)]
 enum Format {
@@ -174,6 +180,7 @@ fn emit_record(
     be: BunyanEntry,
     colour: Colour,
     fmt: Format,
+    dt: DateType,
     lookups: &Vec<String>,
 ) -> Result<()> {
     let l = level(be.level, colour);
@@ -203,15 +210,14 @@ fn emit_record(
         .collect::<Vec<String>>()
         .join("\n");
 
+    let d = match dt {
+        DateType::HoursOnly => be.time.format("%H:%M:%S%.3fZ").to_string(),
+        DateType::Full => be.time.format("%Y-%m-%d %H:%M:%S%.3fZ").to_string(),
+    };
+
     match fmt {
-        Format::Short => {
-            let d = be.time.format("%H:%M:%S%.3fZ").to_string();
-            println!("{:13} {} {}: {}", d, l, n, msg);
-        }
-        Format::Long => {
-            let d = be.time.format("%Y-%m-%d %H:%M:%S%.3fZ").to_string();
-            println!("{} {} {} on {}: {}", d, l, n, be.hostname, msg);
-        }
+        Format::Short => println!("{d} {l} {n}: {msg}"),
+        Format::Long => println!("{d} {l} {n} on {}: {msg}", be.hostname),
         Format::Bare => unreachable!(),
     }
 
@@ -306,6 +312,7 @@ fn main() -> Result<()> {
     opts.optflag("", "help", "usage information");
     opts.optflag("C", "", "force coloured output when not a tty");
     opts.optflag("N", "", "no terminal formatting");
+    opts.optflag("T", "", "short timestamps (hours only)");
     opts.optopt(
         "l",
         "level",
@@ -318,7 +325,7 @@ fn main() -> Result<()> {
         "output",
         "output format:\n\
         - \"short\" is the default output format\n\
-        - \"long\" prints all fields and long timestamps\n",
+        - \"long\" prints all fields\n",
         "FORMAT",
     );
     opts.optopt(
@@ -369,6 +376,11 @@ fn main() -> Result<()> {
     let mut filter = a.opt_str("c").map(parse_filter).transpose()?;
 
     let lookups = &a.free;
+
+    let datetype = match a.opt_present("T") {
+        true => DateType::HoursOnly,
+        false => DateType::Full,
+    };
 
     let format = match a.opt_str("o").as_deref() {
         Some("short") | None => Format::Short,
@@ -456,7 +468,7 @@ fn main() -> Result<()> {
                         if matches!(format, Format::Bare) {
                             emit_bare(j, lookups)?;
                         } else {
-                            emit_record(be, colour, format, lookups)?;
+                            emit_record(be, colour, format, datetype, lookups)?;
                         }
                     }
                     Ok(_) => {
